@@ -1,0 +1,7 @@
+cluster_path: artifacts/maps/llama_chat_7b_micro_anchors.pkl
+freq_path: artifacts/maps/token_freq_llama.pkl
+output_path: outputs/maps/semanchor_rebuilt_map_freq.pkl
+summary_path: outputs/maps/semanchor_rebuilt_map_summary.json
+n_segments: 6
+key: 42
+split_factor: 1.5

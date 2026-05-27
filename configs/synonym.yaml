@@ -1,0 +1,8 @@
+input_path: outputs/main/results.jsonl
+output_path: outputs/attacks/synonym_005.jsonl
+attack: synonym
+ratio: 0.05
+seed: 42
+min_cos_sim: 0.95
+transformations_per_example: 1
+note: "Requires TextAttack. Fill model/data paths before running full evaluation."
