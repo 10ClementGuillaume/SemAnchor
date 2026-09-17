@@ -19,11 +19,11 @@ def cluster_embeddings(
     seed: int = 42,
     batch_size: int = 2048,
 ) -> np.ndarray:
-    """Build semantic atoms from token embeddings.
+    """Stage 1: Semantic Anchoring of token embeddings.
 
     This function requires scikit-learn. The large embedding matrix is not
-    shipped in this package; use the placeholder link in the README or
-    regenerate it from the target model.
+    shipped in this package; obtain it from the target model in tokenizer ID
+    order.
     """
 
     from sklearn.cluster import MiniBatchKMeans
@@ -42,13 +42,13 @@ def cluster_embeddings(
     return kmeans.fit_predict(normalized).astype(np.int32)
 
 
-def save_atom_labels(labels: np.ndarray, path: str | Path) -> None:
+def save_anchor_labels(labels: np.ndarray, path: str | Path) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("wb") as f:
         pickle.dump(np.asarray(labels, dtype=np.int32), f)
 
 
-def load_atom_labels(path: str | Path) -> np.ndarray:
+def load_anchor_labels(path: str | Path) -> np.ndarray:
     with Path(path).open("rb") as f:
         return np.asarray(pickle.load(f), dtype=np.int32)

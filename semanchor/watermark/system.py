@@ -8,6 +8,18 @@ from typing import Any
 import yaml
 
 from semanchor.watermark.pipeline import run_backend_main
+from semanchor.assignment.table import SemanticAssignmentTable
+
+
+REQUIRED_FIELDS = (
+    "seed", "model.name", "model.path", "data.prompt_path", "data.nsamples",
+    "assignment.map_path", "payload.bits", "payload.mode", "watermark.gamma",
+    "watermark.delta", "watermark.ngram", "watermark.seeding", "watermark.hash_key",
+    "watermark.scoring_method", "ecc.segments_num", "ecc.gf_segments_num",
+    "ecc.segment_bit", "generation.temperature", "generation.top_p",
+    "generation.max_gen_len", "generation.batch_size", "attack.synonym_rate",
+    "output.dir", "output.do_eval",
+)
 
 
 def _repo_root() -> Path:
@@ -36,8 +48,26 @@ class SemAnchorWatermarkSystem:
         config_path = Path(path)
         with config_path.open("r", encoding="utf-8") as f:
             config = yaml.safe_load(f) or {}
-        root = config_path.resolve().parents[1]
-        return cls(config=config, root=root)
+        return cls(config=config)
+
+    def missing_fields(self) -> list[str]:
+        fields = list(REQUIRED_FIELDS)
+        if (self.config.get("payload") or {}).get("mode") == "fixed":
+            fields.append("payload.value")
+        missing = []
+        for field in fields:
+            value = self.config
+            for part in field.split("."):
+                value = value.get(part) if isinstance(value, dict) else None
+            if value is None or (isinstance(value, str) and
+                                 (not value.strip() or value.strip().startswith("["))):
+                missing.append(field)
+        return missing
+
+    def _require_fields(self) -> None:
+        missing = self.missing_fields()
+        if missing:
+            raise ValueError("Missing required configuration fields: " + ", ".join(missing))
 
     @property
     def assignment_map(self) -> Path:
@@ -48,15 +78,37 @@ class SemAnchorWatermarkSystem:
         return _resolve_path(self.config["output"]["dir"], self.root)
 
     def validate(self, require_prompt: bool = True) -> None:
-        if not self.assignment_map.exists():
+        self._require_fields()
+        cfg = self.config
+        if cfg["generation"]["batch_size"] != 1:
+            raise ValueError("generation.batch_size must be 1 for the packaged engine")
+        if cfg["watermark"]["ngram"] != 1:
+            raise ValueError("watermark.ngram must be 1 for the documented assignment interface")
+        if cfg["payload"]["mode"] not in ("random", "fixed"):
+            raise ValueError("payload.mode must be random or fixed")
+        k, n, m = (cfg["ecc"][key] for key in ("segments_num", "gf_segments_num", "segment_bit"))
+        if not all(type(x) is int and x > 0 for x in (k, n, m, cfg["payload"]["bits"])):
+            raise ValueError("ECC parameters and payload.bits must be positive integers")
+        if not k <= n <= 2**m - 1 or cfg["payload"]["bits"] != k * m:
+            raise ValueError("Require payload.bits = segments_num * segment_bit and k <= n <= 2**m - 1")
+        if cfg["payload"]["mode"] == "fixed" and not 0 <= cfg["payload"]["value"] < 2**cfg["payload"]["bits"]:
+            raise ValueError("payload.value must fit payload.bits")
+        if not 0 <= cfg["attack"]["synonym_rate"] <= 1:
+            raise ValueError("attack.synonym_rate must be between 0 and 1")
+        if not isinstance(cfg["output"]["do_eval"], bool):
+            raise ValueError("output.do_eval must be a YAML boolean (true or false)")
+        if not self.assignment_map.is_file():
             raise FileNotFoundError(f"SemAnchor map not found: {self.assignment_map}")
-        prompt_path = self.config["data"].get("prompt_path")
-        if require_prompt and prompt_path and not str(prompt_path).startswith("["):
-            resolved = _resolve_path(prompt_path, self.root)
-            if not resolved.exists():
+        table = SemanticAssignmentTable.load(self.assignment_map)
+        if table.segments != list(range(n)):
+            raise ValueError("assignment.map_path segment IDs must match ecc.gf_segments_num (0 through n-1)")
+        if require_prompt:
+            resolved = _resolve_path(cfg["data"]["prompt_path"], self.root)
+            if not resolved.is_file():
                 raise FileNotFoundError(f"prompt file not found: {resolved}")
 
     def backend_args(self) -> list[str]:
+        self._require_fields()
         model = self.config["model"]
         data = self.config["data"]
         generation = self.config["generation"]
@@ -66,14 +118,16 @@ class SemAnchorWatermarkSystem:
         output = self.config["output"]
 
         payload_bits = int(payload["bits"])
-        payload_max = int(payload.get("max", 2**payload_bits))
+        payload_max = 2**payload_bits
         output_dir = self.output_dir
 
         args = [
             "--model_name",
             str(model["name"]),
+            "--model_path",
+            str(_resolve_path(model["path"], self.root)) if _resolve_path(model["path"], self.root).exists() else str(model["path"]),
             "--prompt_path",
-            str(data["prompt_path"]),
+            str(_resolve_path(data["prompt_path"], self.root)),
             "--method",
             "rsbh",
             "--method_detect",
@@ -81,53 +135,55 @@ class SemAnchorWatermarkSystem:
             "--bh_map_load_path",
             str(self.assignment_map),
             "--payload_mode",
-            str(payload.get("mode", "random")),
+            str(payload["mode"]),
             "--payload_max",
             str(payload_max),
             "--nsamples",
-            str(data.get("nsamples", 100)),
+            str(data["nsamples"]),
             "--batch_size",
-            str(generation.get("batch_size", 1)),
+            str(generation["batch_size"]),
             "--temperature",
-            str(generation.get("temperature", 1.0)),
+            str(generation["temperature"]),
             "--top_p",
-            str(generation.get("top_p", 0.95)),
+            str(generation["top_p"]),
             "--max_gen_len",
-            str(generation.get("max_gen_len", 200)),
+            str(generation["max_gen_len"]),
             "--gamma",
-            str(watermark.get("gamma", 0.5)),
+            str(watermark["gamma"]),
             "--delta",
-            str(watermark.get("delta", 6.0)),
+            str(watermark["delta"]),
             "--ngram",
-            str(watermark.get("ngram", 1)),
+            str(watermark["ngram"]),
             "--scoring_method",
-            str(watermark.get("scoring_method", "none")),
+            str(watermark["scoring_method"]),
             "--seeding",
-            str(watermark.get("seeding", "hash")),
+            str(watermark["seeding"]),
             "--hash_key",
-            str(watermark.get("hash_key", 35317)),
+            str(watermark["hash_key"]),
             "--segments_num",
-            str(ecc.get("segments_num", 4)),
+            str(ecc["segments_num"]),
             "--gf_segments_num",
-            str(ecc.get("gf_segments_num", 6)),
+            str(ecc["gf_segments_num"]),
             "--segment_bit",
-            str(ecc.get("segment_bit", 8)),
+            str(ecc["segment_bit"]),
             "--seed",
-            str(self.config.get("seed", 42)),
+            str(self.config["seed"]),
             "--output_dir",
             str(output_dir),
             "--output_log_path",
             str(output_dir / "output_log.txt"),
             "--do_eval",
-            str(output.get("do_eval", True)),
+            str(output["do_eval"]),
+            "--synonym_rate",
+            str(self.config["attack"]["synonym_rate"]),
         ]
-        if float(self.config.get("attack", {}).get("synonym_rate", 0.0)) > 0:
-            args.extend(["--synonym_rate", str(self.config["attack"]["synonym_rate"])])
+        if payload["mode"] == "fixed":
+            args.extend(["--payload", str(payload["value"])])
         return args
 
     def describe(self) -> dict[str, Any]:
         return {
-            "method": "SemAnchor RSBH multi-bit watermarking",
+            "method": "SemAnchor semantic segment assignment with RSBH",
             "map": str(self.assignment_map),
             "payload_bits": int(self.config["payload"]["bits"]),
             "output_dir": str(self.output_dir),
@@ -135,8 +191,13 @@ class SemAnchorWatermarkSystem:
         }
 
     def run(self, dry_run: bool = False) -> int:
-        self.validate(require_prompt=not dry_run)
         if dry_run:
-            print(json.dumps(self.describe(), indent=2))
+            missing = self.missing_fields()
+            if missing:
+                print(json.dumps({"status": "incomplete", "missing_fields": missing}, indent=2))
+                return 0
+            self.validate(require_prompt=False)
+            print(json.dumps({"status": "configured", **self.describe()}, indent=2))
             return 0
+        self.validate()
         return run_backend_main(None, self.backend_args())

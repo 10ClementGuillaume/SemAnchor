@@ -48,7 +48,6 @@ def cmd_build_map(args: argparse.Namespace) -> None:
         freq,
         n_segments=int(cfg.get("n_segments", 6)),
         key=cfg.get("key", 42),
-        split_factor=float(cfg.get("split_factor", 1.5)),
     )
     save_mapping(mapping, cfg["output_path"])
     write_json(
@@ -136,7 +135,7 @@ def build_parser() -> argparse.ArgumentParser:
     inspect_map.add_argument("--sha256")
     inspect_map.set_defaults(func=cmd_inspect_map)
 
-    build_map = sub.add_parser("build-map", help="Build a SemAnchor map from atom labels and token frequencies")
+    build_map = sub.add_parser("build-map", help="Build a SemAnchor map from anchor labels and token frequencies")
     build_map.add_argument("--config", required=True)
     build_map.set_defaults(func=cmd_build_map)
 

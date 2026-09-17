@@ -90,7 +90,7 @@ def measure_stage2_rebuild(
         "cluster_path": str(cluster_path),
         "freq_path": str(freq_path),
         "num_cluster_labels": int(len(clusters)),
-        "num_semantic_atoms": int(np.max(clusters)) + 1,
+        "num_semantic_anchors": int(np.max(clusters)) + 1,
         "rebuilt_entries": len(last_mapping or {}),
         "semantic_balance_ms_mean": mean,
         "semantic_balance_ms_std": std,

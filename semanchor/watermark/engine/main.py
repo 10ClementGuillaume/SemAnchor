@@ -29,6 +29,8 @@ def get_args_parser():
 
     # model parameters
     parser.add_argument('--model_name', type=str)
+    parser.add_argument('--model_path', type=str, default=None,
+                        help='Explicit model/tokenizer path or Hugging Face ID; overrides model_name aliases.')
 
     # prompts parameters
     parser.add_argument('--prompt_path', type=str, default="data/OpenGen.json")
@@ -108,12 +110,16 @@ def get_args_parser():
 def main(args):
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
+    random.seed(args.seed)
 
     # build model
-    if args.model_name == "llama-7b":
+    if args.model_path:
+        model_name = args.model_path
+        adapters_name = None
+    elif args.model_name == "llama-7b":
         model_name = "huggyllama/llama-7b"
         adapters_name = None
-    if args.model_name == "llama-chat-7b":
+    elif args.model_name == "llama-chat-7b":
         model_name = "daryl149/llama-2-7b-chat-hf"
         adapters_name = None
     elif args.model_name == 'guanaco':
@@ -122,6 +128,8 @@ def main(args):
     elif args.model_name == 'falcon':
         model_name = 'tiiuae/falcon-7b'
         adapters_name = None
+    else:
+        raise ValueError('Provide --model_path or a supported --model_name alias')
     # elif args.model_name == 'vicuna':
     #     model_name = 'lmsys/vicuna-7b-v1.5'
     #     adapters_name = None
@@ -268,9 +276,11 @@ def main(args):
                 generator.set_payload(random.randint(0, args.payload_max - 1))
     print(f"Average generation time per prompt: {np.sum(all_times) / (len(prompts) - start_point) :.2f}")
 
+    if not args.do_eval:
+        return
     if args.method_detect == 'same':
         args.method_detect = args.method
-    if (not args.do_eval) or (args.method_detect not in ["openai", "maryland", "marylandz", "openaiz", "marylandE", "rs", "rsbh", "bch"]):
+    if args.method_detect not in ["openai", "maryland", "marylandz", "openaiz", "marylandE", "rs", "rsbh", "bch"]:
         raise ValueError('Unknown detect method!')
     
     # build watermark detector

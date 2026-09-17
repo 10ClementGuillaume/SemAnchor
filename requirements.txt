@@ -11,4 +11,3 @@ scikit-learn
 nltk
 textattack
 bert-score
-pytest

@@ -1,42 +1,42 @@
-seed: 42
+seed:
 
 model:
-  name: llama-chat-7b
-  path: "[MODEL_LINK_PLACEHOLDER]"
+  name:
+  path:
 
 data:
-  prompt_path: "[OPENGEN_LINK_PLACEHOLDER]"
-  nsamples: 100
+  prompt_path:
+  nsamples:
 
 assignment:
-  map_path: artifacts/maps/semanchor_freq.pkl
+  map_path:
 
 payload:
-  bits: 32
-  mode: random
+  bits:
+  mode:
 
 watermark:
-  gamma: 0.5
-  delta: 6.0
-  ngram: 1
-  seeding: hash
-  hash_key: 35317
-  scoring_method: none
+  gamma:
+  delta:
+  ngram:
+  seeding:
+  hash_key:
+  scoring_method:
 
 ecc:
-  segments_num: 4
-  gf_segments_num: 6
-  segment_bit: 8
+  segments_num:
+  gf_segments_num:
+  segment_bit:
 
 generation:
-  temperature: 1.0
-  top_p: 0.95
-  max_gen_len: 200
-  batch_size: 1
+  temperature:
+  top_p:
+  max_gen_len:
+  batch_size:
 
 attack:
-  synonym_rate: 0.0
+  synonym_rate:
 
 output:
-  dir: outputs/semanchor_watermark
-  do_eval: true
+  dir:
+  do_eval:

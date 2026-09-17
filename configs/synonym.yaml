@@ -5,4 +5,3 @@ ratio: 0.05
 seed: 42
 min_cos_sim: 0.95
 transformations_per_example: 1
-note: "Requires TextAttack. Fill model/data paths before running full evaluation."

@@ -17,7 +17,10 @@ def main() -> None:
     args = parser.parse_args()
 
     system = SemAnchorWatermarkSystem.from_yaml(args.config)
-    raise_code = system.run(dry_run=args.dry_run)
+    try:
+        raise_code = system.run(dry_run=args.dry_run)
+    except (ValueError, FileNotFoundError) as exc:
+        parser.error(str(exc))
     if raise_code:
         raise SystemExit(raise_code)
 

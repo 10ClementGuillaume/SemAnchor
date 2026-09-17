@@ -20,13 +20,8 @@ def greedy_balance_assignment(
     cluster_labels: np.ndarray,
     token_freqs: np.ndarray,
     n_segments: int,
-    split_factor: float = 1.5,
 ) -> tuple[dict[int, int], np.ndarray]:
-    """Pack semantic atoms into frequency-balanced segments.
-
-    Small and medium atoms remain intact. Extremely large atoms are split by
-    token because otherwise one atom could dominate a segment.
-    """
+    """Pack whole semantic anchors, heaviest first, into the lightest segment."""
 
     if n_segments <= 0:
         raise ValueError("n_segments must be positive")
@@ -34,9 +29,11 @@ def greedy_balance_assignment(
     labels = np.asarray(cluster_labels, dtype=np.int64)
     freqs = np.asarray(token_freqs, dtype=np.float64)
     if len(labels) != len(freqs):
-        limit = min(len(labels), len(freqs))
-        labels = labels[:limit]
-        freqs = freqs[:limit]
+        raise ValueError("anchor labels and token frequencies must have equal length")
+    if labels.ndim != 1 or not labels.size or np.any(labels < 0):
+        raise ValueError("anchor labels must be a nonempty vector of nonnegative IDs")
+    if freqs.ndim != 1 or not np.all(np.isfinite(freqs)) or np.any(freqs < 0):
+        raise ValueError("token frequencies must be a finite nonnegative vector")
 
     n_clusters = int(labels.max()) + 1
     cluster_freqs = np.zeros(n_clusters, dtype=np.float64)
@@ -46,29 +43,23 @@ def greedy_balance_assignment(
         cluster_freqs[cluster_id] += freqs[token_id]
         cluster_to_tokens[cluster_id].append(token_id)
 
-    ideal_load = float(freqs.sum()) / n_segments
     segment_loads = np.zeros(n_segments, dtype=np.float64)
     mapping: dict[int, int] = {}
 
     for cluster_id in np.argsort(-cluster_freqs):
         cluster_id = int(cluster_id)
-        atom_freq = float(cluster_freqs[cluster_id])
+        anchor_freq = float(cluster_freqs[cluster_id])
         tokens = cluster_to_tokens[cluster_id]
-        if atom_freq > ideal_load * split_factor:
-            for token_id in tokens:
-                target = int(np.argmin(segment_loads))
-                mapping[int(token_id)] = target
-                segment_loads[target] += freqs[token_id]
-        else:
-            target = int(np.argmin(segment_loads))
-            for token_id in tokens:
-                mapping[int(token_id)] = target
-            segment_loads[target] += atom_freq
+        target = int(np.argmin(segment_loads))
+        for token_id in tokens:
+            mapping[int(token_id)] = target
+        segment_loads[target] += anchor_freq
 
     return mapping, segment_loads
 
 
 def apply_security_permutation(mapping: dict[int, int], n_segments: int, key: int | None) -> dict[int, int]:
+    """Relabel segment IDs deterministically; this does not encrypt the table."""
     if key is None:
         return dict(mapping)
     rng = random.Random(key)
@@ -82,9 +73,9 @@ def build_semantic_mapping(
     token_freqs: np.ndarray,
     n_segments: int,
     key: int | None = 42,
-    split_factor: float = 1.5,
 ) -> tuple[dict[int, int], np.ndarray]:
-    mapping, loads = greedy_balance_assignment(cluster_labels, token_freqs, n_segments, split_factor)
+    """Return the relabeled table and loads in pre-permutation segment order."""
+    mapping, loads = greedy_balance_assignment(cluster_labels, token_freqs, n_segments)
     return apply_security_permutation(mapping, n_segments, key), loads
 
 

@@ -4,4 +4,3 @@ output_path: outputs/maps/semanchor_rebuilt_map_freq.pkl
 summary_path: outputs/maps/semanchor_rebuilt_map_summary.json
 n_segments: 6
 key: 42
-split_factor: 1.5
